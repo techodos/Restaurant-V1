@@ -43,7 +43,7 @@ export async function ReviewsSection({ section, context, tone }: { section: Revi
               <div className="pb-0.5">
                 <RatingStars rating={breakdown.average} size="md" />
                 <p className="tabular mt-1.5 text-[13px] text-[var(--color-muted-ink)]">
-                  {breakdown.count} verified review{breakdown.count === 1 ? "" : "s"}
+                  {breakdown.count} review{breakdown.count === 1 ? "" : "s"}
                 </p>
               </div>
             </div>

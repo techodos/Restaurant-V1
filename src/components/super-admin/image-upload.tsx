@@ -2,9 +2,10 @@
 
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Check, ImagePlus, Images, Loader2, RefreshCw, Search, Trash2, Upload as UploadIcon, X } from "lucide-react";
+import { Check, Crop, ImagePlus, Images, Loader2, RefreshCw, Search, Trash2, Upload as UploadIcon, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ImageCropDialog, type CropAspect } from "@/components/ui/image-crop-dialog";
 import { Input } from "@/components/ui/input";
 import type { LibraryImage } from "@/shared/contract/models";
 import { cn } from "@/shared/utils";
@@ -59,6 +60,14 @@ export function ImageUploadProvider({ upload, browse, remove, children }: { uplo
   return <MediaContext.Provider value={api}>{children}</MediaContext.Provider>;
 }
 
+/** Shapes the website's photos are cropped to; the menu page banner is the 3:1 one. */
+const CROP_SHAPES: CropAspect[] = [
+  { label: "Wide 16:9", ratio: 16 / 9 },
+  { label: "Landscape 4:3", ratio: 4 / 3 },
+  { label: "Square 1:1", ratio: 1 },
+  { label: "Banner 3:1", ratio: 3 },
+];
+
 const ACCEPT = "image/jpeg,image/png,image/webp,image/avif,image/gif,image/svg+xml";
 // Server Actions accept 4 MB bodies (next.config.ts); storage itself allows 5 MB
 const MAX_BYTES = 4_000_000;
@@ -103,6 +112,7 @@ export function ImageUploadTile({
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [cropping, setCropping] = useState(false);
   const hintId = useId();
   const { busy, take, enabled } = useUploader((uploaded) => {
     onChange({ url: uploaded });
@@ -149,6 +159,9 @@ export function ImageUploadTile({
               <button type="button" onClick={pick} disabled={busy} className={overlayButton}>
                 <RefreshCw className="size-3.5" aria-hidden /> Replace
               </button>
+              <button type="button" onClick={() => setCropping(true)} disabled={busy} className={overlayButton} aria-label={`Crop ${label.toLowerCase()}`}>
+                <Crop className="size-3.5" aria-hidden /> Crop
+              </button>
               <button type="button" onClick={() => setPicking(true)} disabled={busy} className={overlayButton} aria-label={`Choose ${label.toLowerCase()} from library`}>
                 <Images className="size-3.5" aria-hidden /> Library
               </button>
@@ -194,6 +207,18 @@ export function ImageUploadTile({
             <Loader2 className="size-4 animate-spin" aria-hidden /> Uploading…
           </span>
         </div>
+      ) : null}
+      {cropping ? (
+        <ImageCropDialog
+          source={url}
+          aspects={CROP_SHAPES}
+          title={`Crop ${label.toLowerCase()}`}
+          onCancel={() => setCropping(false)}
+          onApply={(cropped) => {
+            setCropping(false);
+            void take(cropped); // uploaded as a new image and swapped in; the original stays in the library
+          }}
+        />
       ) : null}
       {picking ? (
         <MediaLibraryDialog

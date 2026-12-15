@@ -1,13 +1,22 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Image as ImageIcon, ImagePlus, Loader2, Trash2, Upload } from "lucide-react";
+import { Crop, Image as ImageIcon, ImagePlus, Loader2, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ImageCropDialog, type CropAspect } from "@/components/ui/image-crop-dialog";
 import { FieldError, Input, Label } from "@/components/ui/input";
 import { discardMenuImageAction, uploadMenuImageAction } from "@/app/admin/(dashboard)/menu/items/actions";
 import { cn } from "@/shared/utils";
 import { MENU_IMAGE_ACCEPT, MENU_IMAGE_HINT, MENU_IMAGE_MAX_BYTES, isMenuImageType, menuImageProblem } from "@/shared/media-upload";
+
+/** Shapes a dish photo is cropped to: the 4:3 preview below is what the dish page shows, the others suit the menu cards. */
+const DISH_CROP_SHAPES: CropAspect[] = [
+  { label: "Landscape 4:3", ratio: 4 / 3 },
+  { label: "Square 1:1", ratio: 1 },
+  { label: "Wide 16:9", ratio: 16 / 9 },
+  { label: "Portrait 3:4", ratio: 3 / 4 },
+];
 
 /** Long edge a too-large photo is scaled down to; plenty for a menu card or the dish page. */
 const SHRINK_EDGE = 2400;
@@ -67,6 +76,7 @@ export function MenuImageField({
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [broken, setBroken] = useState(false);
+  const [cropping, setCropping] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   // addresses uploaded by this form and not saved yet
   const unsaved = useRef(new Set<string>());
@@ -157,16 +167,33 @@ export function MenuImageField({
 
       <input ref={fileInput} type="file" accept={MENU_IMAGE_ACCEPT} className="sr-only" tabIndex={-1} aria-hidden onChange={(event) => void take(event.target.files?.[0])} />
 
-      <div className="flex gap-2">
-        <Button type="button" variant="outline" size="sm" onClick={choose} disabled={busy} className="min-w-0 flex-1">
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="outline" size="sm" onClick={choose} disabled={busy} className="w-full">
           <Upload aria-hidden /> {value ? "Replace photo" : "Upload photo"}
         </Button>
+        {value && !broken ? (
+          <Button type="button" variant="outline" size="sm" onClick={() => setCropping(true)} disabled={busy} className="min-w-0 flex-1">
+            <Crop aria-hidden /> Crop
+          </Button>
+        ) : null}
         {value ? (
-          <Button type="button" variant="ghost" size="sm" onClick={() => replaceWith("")} disabled={busy} className="shrink-0 text-[var(--color-danger,#b42318)]">
+          <Button type="button" variant="ghost" size="sm" onClick={() => replaceWith("")} disabled={busy} className="min-w-0 flex-1 text-[var(--color-danger,#b42318)]">
             <Trash2 aria-hidden /> Remove
           </Button>
         ) : null}
       </div>
+      {cropping ? (
+        <ImageCropDialog
+          source={value}
+          aspects={DISH_CROP_SHAPES}
+          title="Crop dish photo"
+          onCancel={() => setCropping(false)}
+          onApply={(cropped) => {
+            setCropping(false);
+            void take(cropped); // the same checks and upload as any new photo; the old unsaved upload is discarded
+          }}
+        />
+      ) : null}
       <p className="text-xs text-[var(--color-muted-ink)]">{MENU_IMAGE_HINT}. Larger photos are resized automatically.</p>
 
       <div className="space-y-1.5">

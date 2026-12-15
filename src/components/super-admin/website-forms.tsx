@@ -45,7 +45,7 @@ import { fontStack } from "@/web/theme";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- JSONB edited field by field, validated server-side on save
 type Obj = Record<string, any>;
 
-const FONTS = ["Playfair Display", "DM Serif Display", "Cormorant Garamond", "Libre Baskerville", "Merriweather", "Lora", "Inter", "DM Sans", "Manrope", "Poppins", "Source Sans 3", "Georgia", "System"];
+const FONTS = ["Playfair Display", "DM Serif Display", "Cormorant Garamond", "Libre Baskerville", "Merriweather", "Lora", "Inter", "DM Sans", "Manrope", "Poppins", "Source Sans 3", "Anton", "Black Ops One", "Georgia", "System"];
 const RADII: { value: RestaurantTheme["radius"]; label: string }[] = [
   { value: "none", label: "Square" },
   { value: "sm", label: "Subtle" },

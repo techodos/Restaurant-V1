@@ -1,5 +1,6 @@
 import {
   Anton,
+  Black_Ops_One,
   Cormorant_Garamond,
   DM_Sans,
   DM_Serif_Display,
@@ -32,10 +33,12 @@ const poppins = Poppins({ subsets: ["latin"], weight: ["400", "500", "600", "700
 const sourceSans = Source_Sans_3({ subsets: ["latin"], variable: "--font-source-sans", display: "swap", preload: false });
 /** a condensed poster face (street-food brands); one weight only, so theme.ts switches faux bold off for it */
 const anton = Anton({ subsets: ["latin"], weight: "400", variable: "--font-anton", display: "swap", preload: false });
+/** a chamfered block face (Edge Smash Burgers' wordmark and menu banners); one weight only, like Anton */
+const blackOps = Black_Ops_One({ subsets: ["latin"], weight: "400", variable: "--font-black-ops", display: "swap", preload: false });
 
 /** Class list for <html>: declares every catalogue variable. */
 export const fontVariables = [
-  inter, playfair, dmSerif, cormorant, baskerville, merriweather, lora, dmSans, manrope, poppins, sourceSans, anton,
+  inter, playfair, dmSerif, cormorant, baskerville, merriweather, lora, dmSans, manrope, poppins, sourceSans, anton, blackOps,
 ]
   .map((font) => font.variable)
   .join(" ");

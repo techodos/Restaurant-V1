@@ -18,6 +18,7 @@ const FONT_STACKS: Record<string, string> = {
   poppins: `var(--font-poppins), ${SANS}`,
   "source sans 3": `var(--font-source-sans), ${SANS}`,
   anton: `var(--font-anton), Impact, "Arial Narrow", sans-serif`,
+  "black ops one": `var(--font-black-ops), Impact, sans-serif`,
   georgia: 'Georgia, "Times New Roman", serif',
   system: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
 };
@@ -30,6 +31,7 @@ const FONT_STACKS: Record<string, string> = {
  */
 const DISPLAY_WEIGHTS: Record<string, string> = {
   anton: "400",
+  "black ops one": "400",
   "dm serif display": "400",
   "libre baskerville": "400",
   "cormorant garamond": "600",
@@ -39,7 +41,7 @@ const DISPLAY_WEIGHTS: Record<string, string> = {
   poppins: "600",
   "source sans 3": "600",
 };
-const SINGLE_WEIGHT_HEADINGS = new Set(["anton", "dm serif display"]);
+const SINGLE_WEIGHT_HEADINGS = new Set(["anton", "black ops one", "dm serif display"]);
 
 const RADIUS: Record<RestaurantTheme["radius"], string> = {
   none: "0px",
@@ -67,7 +69,7 @@ function displayFaceTokens(font: string | undefined): Record<string, string> {
     "--display-weight": DISPLAY_WEIGHTS[key] ?? "500",
     ...(SINGLE_WEIGHT_HEADINGS.has(key) ? { "--display-synthesis": "none" } : {}),
     // the condensed poster face needs air between its capitals; a regular serif keeps the scale's negative tracking
-    ...(key === "anton" ? { "--display-tracking": "0.012em" } : {}),
+    ...(key === "anton" || key === "black ops one" ? { "--display-tracking": "0.012em" } : {}),
   };
 }
 
