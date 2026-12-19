@@ -105,7 +105,8 @@ async function renderMenu(
       ...(category ? { categorySlug: category } : {}),
       ...(search ? { search } : {}),
       orderBy: sort === "price_asc" ? "price_asc" : sort === "price_desc" ? "price_desc" : "menu",
-      limit: 200,
+      // the whole menu (in memory, gzip keeps the page small): 200 silently dropped every dish after the 200th
+      limit: 500,
     }),
   ]);
 

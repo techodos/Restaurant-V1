@@ -115,6 +115,8 @@ export function DishTile({
             </h3>
             <span aria-hidden className="hidden min-w-6 flex-1 translate-y-[-4px] border-b border-dotted border-[var(--rule-strong)] sm:block" />
             <p className="tabular shrink-0 text-[15px] font-semibold">
+              {/* a dish with sizes / a required choice: its cheapest price, marked "From" (as the inline-add layout does) */}
+              {item.requiresSelection ? <span className="mr-1 label-caps font-medium text-[var(--color-muted-ink)]">From</span> : null}
               {price}
               {was}
             </p>
@@ -222,6 +224,7 @@ export function DishTile({
           </div>
         ) : (
           <p className="tabular mt-auto pt-4 text-[15px] font-semibold">
+            {item.requiresSelection ? <span className="mr-1 label-caps font-medium text-[var(--color-muted-ink)]">From</span> : null}
             {price}
             {was}
           </p>

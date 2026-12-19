@@ -1,25 +1,37 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Banknote, Check, Eye, FileText, Image as ImageIcon, Leaf, Loader2 } from "lucide-react";
+import { Banknote, Check, Eye, FileText, Image as ImageIcon, Layers, Leaf, ListPlus, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { FieldError, Input, Label, Select, Textarea } from "@/components/ui/input";
 import { saveMenuItemAction } from "@/app/admin/(dashboard)/menu/items/actions";
 import type { MenuCategory, MenuItem } from "@/shared/contract/models";
-import { adminPath } from "@/shared/utils";
+import { adminPath, slugify } from "@/shared/utils";
 import { AdminSection } from "@/components/admin/admin-ui";
 import { AdminSwitchRow } from "@/components/admin/admin-switch";
 import { MenuImageField } from "@/components/admin/menu-image-field";
+import { toVariantRows, VariantEditor, type VariantRow } from "@/components/admin/variant-manager";
+import { AddonGroupEditor, toAddonGroupRows, type AddonGroupRow } from "@/components/admin/addon-group-manager";
 
-function slugify(value: string): string {
-  return value
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-+|-+$)/g, "");
+const NOTHING_REMOVED = { variants: [] as string[], addonGroups: [] as string[], addons: [] as string[] };
+
+/** What "Save changes" sends for the sizes and add-ons (and what "unsaved changes" compares). */
+function optionsPayload(variants: VariantRow[], groups: AddonGroupRow[], removed: typeof NOTHING_REMOVED) {
+  return {
+    variants: variants.map(({ id, name, price, priceMode }) => ({ id, name, price, priceMode })),
+    addonGroups: groups.map(({ id, name, minSelect, maxSelect, addons }) => ({
+      id,
+      name,
+      minSelect,
+      maxSelect,
+      addons: addons.map(({ id: addonId, name: addonName, price }) => ({ id: addonId, name: addonName, price })),
+    })),
+    removed,
+  };
 }
+
 
 /** shown in an empty buffet description: the format shared/buffet-menu.ts turns into the buffet card */
 const BUFFET_DESCRIPTION_EXAMPLE = [
@@ -55,9 +67,48 @@ export function MenuItemForm({ item, categories }: { item?: MenuItem; categories
   const [isBuffetPackage, setIsBuffetPackage] = useState(item?.isBuffetPackage ?? false);
   const [dietaryTags, setDietaryTags] = useState((item?.dietaryTags ?? []).join(", "));
   const [allergens, setAllergens] = useState((item?.allergens ?? []).join(", "));
+  // sizes and add-ons are edited here and saved WITH the dish (one transaction), not row by row
+  const [variants, setVariants] = useState<VariantRow[]>(() => toVariantRows(item?.variants));
+  const [groups, setGroups] = useState<AddonGroupRow[]>(() => toAddonGroupRows(item?.addonGroups));
+  const [removed, setRemoved] = useState(NOTHING_REMOVED);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [pending, startTransition] = useTransition();
   const router = useRouter();
+
+  const options = useMemo(() => optionsPayload(variants, groups, removed), [variants, groups, removed]);
+  const [savedOptions, setSavedOptions] = useState(() => JSON.stringify(options));
+  const optionsDirty = useMemo(() => JSON.stringify(options) !== savedOptions, [options, savedOptions]);
+
+  function resetOptions(saved: MenuItem | undefined) {
+    const nextVariants = toVariantRows(saved?.variants);
+    const nextGroups = toAddonGroupRows(saved?.addonGroups);
+    setVariants(nextVariants);
+    setGroups(nextGroups);
+    setRemoved(NOTHING_REMOVED);
+    setSavedOptions(JSON.stringify(optionsPayload(nextVariants, nextGroups, NOTHING_REMOVED)));
+  }
+
+  const markRemoved = useCallback((kind: keyof typeof NOTHING_REMOVED, id?: string) => {
+    if (id) setRemoved((current) => ({ ...current, [kind]: [...current[kind], id] }));
+  }, []);
+  // stable callbacks: the memoised size / add-on editors then skip re-rendering while the dish's own fields are typed in
+  const removeVariant = useCallback((row: VariantRow) => {
+    markRemoved("variants", row.id);
+    setVariants((current) => current.filter((candidate) => candidate.key !== row.key));
+  }, [markRemoved]);
+  const removeGroup = useCallback((group: AddonGroupRow) => {
+    markRemoved("addonGroups", group.id);
+    setGroups((current) => current.filter((candidate) => candidate.key !== group.key));
+  }, [markRemoved]);
+  const removeAddon = useCallback((addon: { id?: string }) => markRemoved("addons", addon.id), [markRemoved]);
+
+  // closing the tab or reloading with unsaved sizes / add-ons asks first
+  useEffect(() => {
+    if (!optionsDirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [optionsDirty]);
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -80,6 +131,7 @@ export function MenuItemForm({ item, categories }: { item?: MenuItem; categories
       isBuffetPackage,
       dietaryTags: dietaryTags.split(",").map((tag) => tag.trim()).filter(Boolean),
       allergens: allergens.split(",").map((tag) => tag.trim()).filter(Boolean),
+      options,
     };
     startTransition(() => {
       saveMenuItemAction(payload).then((result) => {
@@ -90,9 +142,12 @@ export function MenuItemForm({ item, categories }: { item?: MenuItem; categories
           toast.error(result.error.message);
           return;
         }
-        toast.success(item ? "Item updated." : "Item created.");
+        // the saved rows come back with their ids: a second save updates them instead of adding them again
+        resetOptions(result.data);
+        toast.success(item ? "Item saved." : "Item created.");
+        // an edit needs no router.refresh(): the action's revalidatePath already sends this page re-rendered with
+        // its response (refreshing too rendered the whole page a second time — every query twice)
         if (!item) router.push(adminPath(`/menu/items/${result.data.id}`));
-        else router.refresh();
       });
     });
   }
@@ -101,6 +156,8 @@ export function MenuItemForm({ item, categories }: { item?: MenuItem; categories
 
   return (
     <form onSubmit={submit} className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
+      {/* locked while saving: the response resets the size/add-on rows to what was saved, which would drop mid-save typing */}
+      <fieldset disabled={pending} className="contents">
       <div className="space-y-5">
         <AdminSection title="Details" description="What guests see on the menu." icon={FileText}>
           <div className="space-y-4">
@@ -112,7 +169,7 @@ export function MenuItemForm({ item, categories }: { item?: MenuItem; categories
                   value={name}
                   onChange={(event) => {
                     setName(event.target.value);
-                    if (!slugTouched) setSlug(slugify(event.target.value));
+                    if (!slugTouched) setSlug(slugify(event.target.value, "item"));
                   }}
                   required
                 />
@@ -208,6 +265,25 @@ export function MenuItemForm({ item, categories }: { item?: MenuItem; categories
           </div>
         </AdminSection>
 
+        <AdminSection id="variants" title="Sizes" description="Optional. Leave empty if this item has one fixed price." icon={Layers}>
+          <VariantEditor
+            rows={variants}
+            onChange={setVariants}
+            onRemove={removeVariant}
+            errors={errors}
+          />
+        </AdminSection>
+
+        <AdminSection id="addons" title="Add-ons" description="Extras a customer can choose, like toppings, sides or a drink." icon={ListPlus}>
+          <AddonGroupEditor
+            groups={groups}
+            onChange={setGroups}
+            onRemoveGroup={removeGroup}
+            onRemoveAddon={removeAddon}
+            errors={errors}
+          />
+        </AdminSection>
+
         <AdminSection title="Dietary & allergens" description="Separate entries with commas." icon={Leaf}>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className={field}>
@@ -243,12 +319,21 @@ export function MenuItemForm({ item, categories }: { item?: MenuItem; categories
         </AdminSection>
 
         <div className="sticky bottom-0 z-10 -mx-4 border-t border-[var(--admin-line,var(--color-hairline))] bg-[color-mix(in_srgb,var(--color-canvas-muted)_92%,transparent)] px-4 py-3 backdrop-blur-md sm:-mx-6 sm:px-6 xl:static xl:mx-0 xl:border-0 xl:bg-transparent xl:p-0 xl:backdrop-blur-none">
+          {item && optionsDirty ? (
+            <div className="mb-2 flex items-center justify-between gap-3 text-sm">
+              <span role="status" className="font-medium text-[var(--color-warning,var(--color-brand))]">Unsaved size / add-on changes</span>
+              <Button type="button" variant="ghost" size="sm" onClick={() => resetOptions(item)} disabled={pending}>
+                Discard
+              </Button>
+            </div>
+          ) : null}
           <Button type="submit" size="lg" disabled={pending || uploading} className="w-full">
             {pending || uploading ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Check className="size-4" aria-hidden />}
             {uploading ? "Uploading photo…" : item ? "Save changes" : "Create item"}
           </Button>
         </div>
       </aside>
+      </fieldset>
     </form>
   );
 }

@@ -3,21 +3,15 @@ import { errors } from "@/server/errors";
 import { assertBranchAccess, type ScopedActor } from "@/server/auth/branch-scope";
 import { getStorefrontCache } from "@/server/cache";
 import { logger } from "@/server/logger";
-import type { MediaAsset, MenuAddonGroup, MenuCategory, MenuItem, MenuItemSummary } from "@/shared/contract/models";
+import type { MediaAsset, MenuCategory, MenuItem, MenuItemSummary } from "@/shared/contract/models";
 import { menuImageProblem } from "@/shared/media-upload";
 import { createMedia, deleteMedia, findMediaByUrl, findMediaUsage } from "@/server/repositories/media";
 import { deleteStoredMedia, uploadMedia } from "@/server/integrations/storage";
 import {
-  createAddon,
-  createAddonGroup,
   createCategory,
   createMenuItem,
-  createVariant,
-  deleteAddon,
-  deleteAddonGroup,
   deleteCategory,
   deleteMenuItem,
-  deleteVariant,
   getItemLocationOverrides,
   getLocationItemOverrides,
   getMenuItem,
@@ -26,17 +20,12 @@ import {
   listMenuItems,
   setItemLocationAvailability as repoSetItemLocationAvailability,
   setMenuItemAvailability,
-  updateAddon,
-  updateAddonGroup,
   updateCategory,
   updateMenuItem,
-  updateVariant,
-  type AddonGroupInput,
-  type AddonInput,
   type CategoryInput,
   type CreateMenuItemInput,
+  type MenuItemOptionsInput,
   type MenuListFilters,
-  type VariantInput,
 } from "@/server/repositories/menu";
 
 /**
@@ -62,7 +51,7 @@ export async function saveCategory(
   return category;
 }
 
-/** Returns the photo addresses that went with the category and its items; pass them to `releaseMenuImages`. */
+/** Deletes an empty category (CONFLICT while it has items). Returns its photo address; pass it to `releaseMenuImages`. */
 export async function removeCategory(categoryId: string, ctx: RequestContext): Promise<string[]> {
   const images = await deleteCategory(categoryId, ctx);
   getStorefrontCache().invalidate();
@@ -81,18 +70,22 @@ export function getMenuItemForAdmin(restaurantId: string, itemId: string, ctx: R
   return getMenuItem(restaurantId, { id: itemId }, ctx, { includeUnavailable: true });
 }
 
-/** `replacedImageUrl`: the photo this save replaced or removed (pass it to `releaseMenuImages`), else null. */
+/**
+ * Saves a dish and, when `options` is given, all its sizes and add-ons in the SAME transaction (one "Save changes":
+ * all or nothing). `replacedImageUrl`: the photo this save replaced or removed (pass it to `releaseMenuImages`).
+ */
 export async function saveMenuItem(
   restaurantId: string,
   input: CreateMenuItemInput & { id?: string },
   ctx: RequestContext,
+  options?: MenuItemOptionsInput,
 ): Promise<{ item: MenuItem; replacedImageUrl: string | null }> {
   if (!input.id) {
-    const item = await createMenuItem(restaurantId, input, ctx);
+    const item = await createMenuItem(restaurantId, input, ctx, options);
     getStorefrontCache().invalidate();
     return { item, replacedImageUrl: null };
   }
-  const { item, previousImageUrl } = await updateMenuItem(input.id, input, ctx);
+  const { item, previousImageUrl } = await updateMenuItem(input.id, input, ctx, options);
   getStorefrontCache().invalidate();
   return { item, replacedImageUrl: previousImageUrl && previousImageUrl !== item.imageUrl ? previousImageUrl : null };
 }
@@ -192,52 +185,4 @@ export function listBranchUnavailableItemsForAdmin(restaurantId: string, ctx: Re
 /** One branch's availability for every item, keyed by item id (missing = available): the menu list's branch view. */
 export function getLocationItemOverridesForAdmin(locationId: string, ctx: RequestContext): Promise<Map<string, boolean>> {
   return getLocationItemOverrides(locationId, ctx);
-}
-
-export async function saveVariant(
-  restaurantId: string,
-  menuItemId: string,
-  input: VariantInput & { id?: string },
-  ctx: RequestContext,
-): Promise<void> {
-  if (input.id) await updateVariant(input.id, input, ctx);
-  else await createVariant(restaurantId, menuItemId, input, ctx);
-  getStorefrontCache().invalidate();
-}
-
-export async function removeVariant(variantId: string, ctx: RequestContext): Promise<void> {
-  await deleteVariant(variantId, ctx);
-  getStorefrontCache().invalidate();
-}
-
-export async function saveAddonGroup(
-  restaurantId: string,
-  menuItemId: string,
-  input: AddonGroupInput & { id?: string },
-  ctx: RequestContext,
-): Promise<MenuAddonGroup | void> {
-  const group = input.id ? await updateAddonGroup(input.id, input, ctx) : await createAddonGroup(restaurantId, menuItemId, input, ctx);
-  getStorefrontCache().invalidate();
-  return group;
-}
-
-export async function removeAddonGroup(groupId: string, ctx: RequestContext): Promise<void> {
-  await deleteAddonGroup(groupId, ctx);
-  getStorefrontCache().invalidate();
-}
-
-export async function saveAddon(
-  restaurantId: string,
-  addonGroupId: string,
-  input: AddonInput & { id?: string },
-  ctx: RequestContext,
-): Promise<void> {
-  if (input.id) await updateAddon(input.id, input, ctx);
-  else await createAddon(restaurantId, addonGroupId, input, ctx);
-  getStorefrontCache().invalidate();
-}
-
-export async function removeAddon(addonId: string, ctx: RequestContext): Promise<void> {
-  await deleteAddon(addonId, ctx);
-  getStorefrontCache().invalidate();
 }

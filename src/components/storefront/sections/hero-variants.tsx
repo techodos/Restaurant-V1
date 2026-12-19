@@ -34,7 +34,7 @@ function heroImage(section: HeroSectionConfig, context: StorefrontContext) {
 function HeroCopy({ section, size = "hero", className }: { section: HeroSectionConfig; size?: "hero" | "1"; className?: string }) {
   return (
     <div className={className}>
-      {section.eyebrow ? <p className="eyebrow animate-rise mb-4 !normal-case">{section.eyebrow}</p> : null}
+      {section.eyebrow ? <p className="eyebrow animate-rise mb-5 !normal-case md:mb-6"><EyebrowText text={section.eyebrow} /></p> : null}
       <h1 className={cn("animate-rise text-balance [animation-delay:60ms]", size === "hero" ? "display-hero" : "display-1")}>
         {section.title}
       </h1>
@@ -214,5 +214,27 @@ export async function DishesHero({ section, context }: HeroProps) {
         ) : null}
       </div>
     </section>
+  );
+}
+
+/**
+ * A hero tagline made of " · "-joined phrases ("The Sandwich Specialists · Model Town, Lahore"): each phrase stays on
+ * one line, so a phone breaks it AT the separator instead of mid-phrase ("Model / Town"). One phrase: plain text.
+ */
+export function EyebrowText({ text }: { text: string }) {
+  const parts = text.split(/\s+·\s+/);
+  if (parts.length < 2) return text;
+  return (
+    <span>
+      {parts.map((part, index) => (
+        <span key={index}>
+          <span className="whitespace-nowrap">
+            {part}
+            {index < parts.length - 1 ? " ·" : ""}
+          </span>
+          {index < parts.length - 1 ? " " : ""}
+        </span>
+      ))}
+    </span>
   );
 }

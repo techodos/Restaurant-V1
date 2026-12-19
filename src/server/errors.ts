@@ -63,7 +63,26 @@ function isPgError(error: unknown): error is PgLikeError {
   return typeof error === "object" && error !== null && typeof (error as PgLikeError).code === "string";
 }
 
+/**
+ * Constraint-specific messages, so the admin learns WHICH value clashed instead of "That record already exists."
+ * Keyed by the Postgres constraint/index name (db/migrations 0004, 0051).
+ */
+const CONSTRAINT_ERRORS: Record<string, ApiError> = {
+  menu_categories_restaurant_id_slug_key: { code: "CONFLICT", message: "Another category already uses this slug. Choose a different one." },
+  menu_items_restaurant_id_slug_key: { code: "CONFLICT", message: "Another menu item already uses this slug. Choose a different one." },
+  menu_item_variants_menu_item_id_name_key: { code: "CONFLICT", message: "This item already has a variant with that name." },
+  menu_item_variants_one_default_idx: { code: "CONFLICT", message: "Another variant was made the default at the same time. Refresh and try again." },
+  menu_addon_groups_rule: { code: "VALIDATION_ERROR", message: "The minimum number of choices can't be more than the maximum." },
+  menu_addon_groups_required_rule: { code: "VALIDATION_ERROR", message: "A required group must ask for at least 1 choice." },
+};
+
 function mapPgError(error: PgLikeError): ApiError {
+  const known = error.constraint ? CONSTRAINT_ERRORS[error.constraint] : undefined;
+  if (known) return known;
+  // 0051: a menu row's parent (category / item / add-on group) is another restaurant's or no longer exists
+  if (error.code === "23503" && error.constraint?.endsWith("_same_restaurant")) {
+    return { code: "NOT_FOUND", message: "That menu entry no longer exists. Refresh the page and try again." };
+  }
   switch (error.code) {
     case "23505":
       return { code: "CONFLICT", message: "That record already exists." };
@@ -80,7 +99,9 @@ function mapPgError(error: PgLikeError): ApiError {
     case "check_violation":
       return { code: "INVALID_STATUS_TRANSITION", message: "That status change is not allowed." };
     case "RB403": // db/migrations/0029 guard: another restaurant's or another branch's row
-      return { code: "FORBIDDEN", message: "That belongs to another branch. You can only change your own branch." };
+      return error.message?.includes("current restaurant")
+        ? { code: "FORBIDDEN", message: "That belongs to another restaurant." }
+        : { code: "FORBIDDEN", message: "That belongs to another branch. You can only change your own branch." };
     default:
       if (error.message?.includes("Invalid order status transition")) {
         return { code: "INVALID_STATUS_TRANSITION", message: "That status change is not allowed." };

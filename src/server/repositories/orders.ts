@@ -83,6 +83,13 @@ export interface CreateOrderInput {
    * (`replayed`), so a retried or duplicated "Place order" never creates a second order.
    */
   idempotencyKey?: string | null;
+  /**
+   * The total the customer was shown. The storefront prices the tray from an in-memory snapshot that is rebuilt in the
+   * background after an admin edit, so for a moment it can show an old price; this transaction prices from the
+   * database. When the two differ the order is refused (rolled back, nothing charged) instead of silently charging a
+   * different amount. Omitted = no check (POS, scripts).
+   */
+  expectedTotal?: string | null;
   /** the clock the order is decided at (opening hours, menu availability windows); tests pin it */
   now?: Date;
   userId?: string | null;
@@ -491,6 +498,13 @@ async function placeInTransaction(
       customerEmail: orderEmail,
       customerPhone: orderPhone,
     });
+    if (input.expectedTotal && !dec(input.expectedTotal).equals(dec(pricing.total))) {
+      throw errors.custom(
+        "PRICE_CHANGED",
+        "Prices changed while you were checking out. Please check the new total and place the order again.",
+        { expectedTotal: toMoney(input.expectedTotal), total: toMoney(pricing.total) },
+      );
+    }
 
     // a signed-in customer's first mobile is stored on the account only now, once the order is valid
     if (input.accountCustomerId && input.saveAccountPhone && !hasSavedPhone) {

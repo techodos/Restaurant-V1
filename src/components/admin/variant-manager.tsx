@@ -1,104 +1,97 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
-import { Loader2, Plus, Trash2 } from "lucide-react";
-import { toast } from "sonner";
+import { memo } from "react";
+import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { deleteVariantAction, saveVariantAction } from "@/app/admin/(dashboard)/menu/items/actions";
+import { FieldError, Input } from "@/components/ui/input";
 import type { MenuItem } from "@/shared/contract/models";
-import { useConfirm } from "@/components/ui/confirm-dialog";
 
-type Variant = MenuItem["variants"][number];
-
-function VariantRow({ menuItemId, variant, onSaved }: { menuItemId: string; variant?: Variant; onSaved: () => void }) {
-  const [name, setName] = useState(variant?.name ?? "");
-  const [price, setPrice] = useState(variant?.price ?? "");
-  const [pending, startTransition] = useTransition();
-
-  function submit(event: React.FormEvent) {
-    event.preventDefault();
-    startTransition(() => {
-      saveVariantAction(menuItemId, { id: variant?.id, name, price, priceMode: variant?.priceMode ?? "absolute" }).then((result) => {
-        if (!result.success) {
-          toast.error(result.error.message);
-          return;
-        }
-        toast.success("Variant saved.");
-        if (!variant) {
-          setName("");
-          setPrice("");
-        }
-        onSaved();
-      });
-    });
-  }
-
-  return (
-    <form onSubmit={submit} className="flex min-w-0 flex-1 items-center gap-2">
-      <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Variant name (e.g. Large)" className="min-w-0 flex-1 sm:w-48 sm:flex-none" required />
-      <Input value={price} onChange={(event) => setPrice(event.target.value)} placeholder="Price" inputMode="decimal" className="w-20 shrink-0 sm:w-28" required />
-      <Button type="submit" size="sm" variant={variant ? "outline" : "primary"} disabled={pending}>
-        {pending ? (
-          <Loader2 className="size-4 animate-spin" aria-hidden />
-        ) : variant ? (
-          "Save"
-        ) : (
-          <>
-            <Plus className="size-4" aria-hidden /> Add
-          </>
-        )}
-      </Button>
-    </form>
-  );
+/** A size row being edited. `key` is local (React); `id` = an existing row, none = new until the item is saved. */
+export interface VariantRow {
+  key: string;
+  id?: string;
+  name: string;
+  price: string;
+  priceMode: "absolute" | "delta";
 }
 
-export function VariantManager({ menuItemId, variants }: { menuItemId: string; variants: Variant[] }) {
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [, startTransition] = useTransition();
-  const router = useRouter();
-  const { confirm, dialog } = useConfirm();
+let seq = 0;
+export const newRowKey = () => `new-${++seq}`;
 
-  async function handleDelete(id: string) {
-    if (!(await confirm({ title: "Delete this variant?", variant: "danger", confirmLabel: "Delete" }))) return;
-    setDeletingId(id);
-    startTransition(() => {
-      deleteVariantAction(menuItemId, id).then((result) => {
-        setDeletingId(null);
-        if (!result.success) {
-          toast.error(result.error.message);
-          return;
-        }
-        toast.success("Variant deleted.");
-        router.refresh();
-      });
-    });
-  }
+export function toVariantRows(variants: MenuItem["variants"] = []): VariantRow[] {
+  return variants.map((variant) => ({ key: variant.id, id: variant.id, name: variant.name, price: variant.price, priceMode: variant.priceMode }));
+}
+
+/**
+ * The dish's sizes, edited in place and saved with the dish by the item form's "Save changes" (one transaction).
+ * `errors` uses the server's keys: `options.variants.<index>.<field>`. Memoised: typing in the dish's own fields does
+ * not re-render the size rows (pass stable callbacks).
+ */
+export const VariantEditor = memo(function VariantEditor({
+  rows,
+  onChange,
+  onRemove,
+  errors,
+}: {
+  rows: VariantRow[];
+  onChange: (rows: VariantRow[]) => void;
+  onRemove: (row: VariantRow) => void;
+  errors: Record<string, string>;
+}) {
+  const update = (key: string, patch: Partial<VariantRow>) => onChange(rows.map((row) => (row.key === key ? { ...row, ...patch } : row)));
 
   return (
     <div className="space-y-2">
-      {dialog}
-      {variants.map((variant) => (
-        <div
-          key={variant.id}
-          className="flex items-center justify-between gap-2 surface-flat px-2.5 py-2.5 sm:gap-3 sm:px-3.5"
-        >
-          <VariantRow menuItemId={menuItemId} variant={variant} onSaved={() => router.refresh()} />
-          <Button
-            size="icon"
-            variant="ghost"
-            onClick={() => handleDelete(variant.id)}
-            disabled={deletingId === variant.id}
-            aria-label="Delete variant"
-          >
-            {deletingId === variant.id ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Trash2 className="size-4" aria-hidden />}
-          </Button>
+      {rows.length === 0 ? (
+        <p className="text-sm text-[var(--color-muted-ink)]">No sizes: the dish sells at its base price.</p>
+      ) : (
+        <div className="hidden px-1 text-xs font-medium text-[var(--color-muted-ink)] sm:grid sm:grid-cols-[minmax(0,1fr)_8rem_2.5rem] sm:gap-2">
+          <span>Size</span>
+          <span>Price</span>
         </div>
-      ))}
-      <div className="rounded-[var(--radius-brand)] border border-dashed border-[var(--color-hairline)] p-3">
-        <VariantRow menuItemId={menuItemId} onSaved={() => router.refresh()} />
-      </div>
+      )}
+      {rows.map((row, index) => {
+        const nameError = errors[`options.variants.${index}.name`];
+        const priceError = errors[`options.variants.${index}.price`];
+        return (
+          <div key={row.key} className="grid grid-cols-[minmax(0,1fr)_2.5rem] gap-2 surface-flat p-2.5 sm:grid-cols-[minmax(0,1fr)_8rem_2.5rem] sm:items-start sm:p-2">
+            <div className="min-w-0">
+              <Input
+                value={row.name}
+                onChange={(event) => update(row.key, { name: event.target.value })}
+                placeholder="Size name (e.g. Large)"
+                aria-label={`Size ${index + 1} name`}
+                aria-invalid={Boolean(nameError)}
+                autoFocus={!row.id && !row.name}
+                maxLength={120}
+              />
+              <FieldError>{nameError}</FieldError>
+            </div>
+            <div className="order-3 col-span-2 min-w-0 sm:order-none sm:col-span-1">
+              <Input
+                value={row.price}
+                onChange={(event) => update(row.key, { price: event.target.value })}
+                placeholder="Price"
+                aria-label={`Size ${index + 1} price`}
+                aria-invalid={Boolean(priceError)}
+                inputMode="decimal"
+              />
+              <FieldError>{priceError}</FieldError>
+            </div>
+            <Button type="button" size="icon" variant="ghost" className="size-10 hover:text-[var(--color-danger)]" onClick={() => onRemove(row)} aria-label={`Remove size ${row.name || index + 1}`}>
+              <Trash2 className="size-4" aria-hidden />
+            </Button>
+          </div>
+        );
+      })}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => onChange([...rows, { key: newRowKey(), name: "", price: "", priceMode: "absolute" }])}
+      >
+        <Plus className="size-4" aria-hidden /> Add size
+      </Button>
     </div>
   );
-}
+});

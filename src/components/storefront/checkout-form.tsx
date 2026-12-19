@@ -381,10 +381,12 @@ export function CheckoutForm({
           ...(customerPoint ? { latitude: customerPoint.latitude, longitude: customerPoint.longitude } : {}),
         }
       : null;
-  const repriceKey = JSON.stringify([paymentMethod, orderTypeState, priceAddress]);
+  // bumped when "Place order" is refused with PRICE_CHANGED: prices the page again with the same inputs
+  const [repriceNonce, setRepriceNonce] = useState(0);
+  const repriceKey = JSON.stringify([paymentMethod, orderTypeState, priceAddress, repriceNonce]);
   // the page priced the default payment method with no address: anything else (including a delivery address the
   // form starts with) is priced again once, on mount
-  const lastRepriceKey = useRef(JSON.stringify([paymentMethod, orderTypeState, null]));
+  const lastRepriceKey = useRef(JSON.stringify([paymentMethod, orderTypeState, null, 0]));
   useEffect(() => {
     if (lastRepriceKey.current === repriceKey) return;
     lastRepriceKey.current = repriceKey;
@@ -569,6 +571,8 @@ export function CheckoutForm({
       saveAddressAs:
         isSignedIn && orderTypeState === "delivery" && !chosenAddress && saveForLater ? saveLabel.trim() || "Home" : "",
       idempotencyKey,
+      // the amount this page shows; the order transaction refuses a different total (PRICE_CHANGED) instead of charging it
+      expectedTotal: totalDue,
     };
 
     const nextErrors: Record<string, string> = {};
@@ -674,6 +678,11 @@ export function CheckoutForm({
           submitting.current = false;
           if (result.error.code === "EMAIL_NOT_VERIFIED") {
             setNeedsVerification(true);
+            return;
+          }
+          if (result.error.code === "PRICE_CHANGED") {
+            setRepriceNonce((nonce) => nonce + 1); // show the new totals
+            toast.error(result.error.message, { description: "Nothing has been charged." });
             return;
           }
           if (result.error.code === "SIGN_IN_REQUIRED") {

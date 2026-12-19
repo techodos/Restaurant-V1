@@ -27,7 +27,7 @@ export async function deleteCategoryAction(categoryId: string): Promise<ApiResul
     const ctx = { restaurantId: actor.restaurantId, userId: actor.userId, actor: actor.name };
     const images = await removeCategory(categoryId, ctx);
     revalidatePath(adminPath("/menu"));
-    // its dishes went with it (cascade): delete their uploaded photos once nothing else uses them
+    // only an empty category can be deleted (repositories/menu#deleteCategory): release its own uploaded photo
     if (images.length) after(() => releaseMenuImages(actor.restaurantId, images, ctx));
     return null;
   });

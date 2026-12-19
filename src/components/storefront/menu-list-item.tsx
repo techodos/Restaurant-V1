@@ -45,6 +45,8 @@ export function MenuListItem({
         <span aria-hidden className="min-w-6 flex-1 -translate-y-1 border-b border-dotted border-[var(--rule-strong)]" />
         <p className="tabular shrink-0 text-[15px] font-semibold">
           {was ? <span className="mr-2 text-xs font-normal text-[var(--color-muted-ink)] line-through">{was}</span> : null}
+          {/* like the tiles: a dish with sizes / a required choice shows its cheapest price as "From" */}
+          {item.requiresSelection ? <span className="mr-1 label-caps font-medium text-[var(--color-muted-ink)]">From</span> : null}
           {price}
         </p>
       </div>

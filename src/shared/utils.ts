@@ -26,3 +26,25 @@ export function scriptSafeJson(data: unknown): string {
     .replace(/</g, "\\u003c")
     .replace(new RegExp("[\\u2028\\u2029]", "g"), (separator) => `\\u${separator.charCodeAt(0).toString(16)}`);
 }
+
+/**
+ * A URL slug (lowercase a–z, 0–9, hyphens: `server/validation/menu.ts`) from a display name. Accents are folded
+ * ("Croffle à la Mode" -> "croffle-a-la-mode"). A name with no Latin letters or digits at all (Arabic "مشاوي",
+ * Urdu, emoji) used to give "" — the admin form then refused to save until a slug was typed by hand — so it gets
+ * `<fallback>-<short hash of the name>` instead: stable while the name stays the same, and distinct per name.
+ */
+export function slugify(value: string, fallback = "item"): string {
+  const slug = value
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/(^-+|-+$)/g, "")
+    .slice(0, 100)
+    .replace(/-+$/g, "");
+  if (slug || !value.trim()) return slug;
+  let hash = 0;
+  for (const char of value.trim()) hash = (Math.imul(hash, 31) + char.codePointAt(0)!) >>> 0;
+  return `${fallback}-${hash.toString(36)}`;
+}

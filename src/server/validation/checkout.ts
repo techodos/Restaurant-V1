@@ -68,5 +68,7 @@ export const placeOrderSchema = z.object({
   saveAddressAs: z.string().trim().max(40).optional().or(z.literal("")),
   /** one random key per checkout: a retried or doubled "Place order" returns the first order (0033) */
   idempotencyKey: z.string().uuid().optional(),
+  /** the total the checkout page showed (tip included): the order is refused with PRICE_CHANGED when it differs */
+  expectedTotal: z.string().trim().regex(/^\d+(\.\d{1,2})?$/).optional(),
 });
 export type PlaceOrderInput = z.infer<typeof placeOrderSchema>;

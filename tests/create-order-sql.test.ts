@@ -215,6 +215,19 @@ describe("createOrder — the single order transaction", () => {
     expect(statementsMatching(/insert into orders/)).toHaveLength(0);
   });
 
+  it("refuses with PRICE_CHANGED, writing nothing, when the total the customer was shown is not the real one", async () => {
+    // the storefront prices from a snapshot rebuilt in the background after an admin edit: it can lag the database
+    const { order } = await createOrder(input(1), {});
+    db.statements = [];
+    await expect(createOrder(input(1, { expectedTotal: "1.00" }), {})).rejects.toMatchObject({
+      code: "PRICE_CHANGED",
+      details: { expectedTotal: "1.00", total: String(order.total) },
+    });
+    expect(writes()).toHaveLength(0);
+    // the same total it would charge passes (and so does no expectedTotal at all: POS, scripts)
+    await expect(createOrder(input(1, { expectedTotal: String(order.total) }), {})).resolves.toBeTruthy();
+  });
+
   it("refuses an unverified email before writing anything", async () => {
     db.customer = { ...db.customer, is_email_verified: false };
     await expect(createOrder(input(1), {})).rejects.toMatchObject({ code: "EMAIL_NOT_VERIFIED" });

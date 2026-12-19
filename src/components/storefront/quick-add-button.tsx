@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { MapPin, Minus, Plus, Trash2 } from "lucide-react";
+import { MapPin, Minus, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/shared/utils";
 import { useLocalCart } from "./local-cart";
@@ -136,10 +136,12 @@ export function QuickAddButton({ restaurantSlug, item, orderType, compact = fals
       <Link
         href={`/menu/${item.slug}${orderType ? `?orderType=${orderType}` : ""}`}
         scroll={false}
-        aria-label={`Choose options for ${item.name}`}
-        className={cn(ROUND, size, IDLE)}
+        aria-label={`Customize ${item.name}`}
+        title="Choose options"
+        className={cn(ROUND, size, "border-[1.5px] border-[var(--color-brand)] bg-[var(--color-surface)] text-[var(--color-brand)]")}
       >
-        <Plus aria-hidden />
+        {/* options icon, not "+" (like grid-add-bar): "+" adds straight away, this one opens the dish to choose first */}
+        <SlidersHorizontal aria-hidden />
       </Link>
     );
   }

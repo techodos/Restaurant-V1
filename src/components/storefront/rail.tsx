@@ -85,7 +85,9 @@ export function Rail({
       </ul>
       {controls === "sides" ? (
         <>
-          <div className="mt-3 flex justify-end gap-2">
+          {/* tablet/desktop only: on a phone the strip is swiped and the next card already peeks in, so a row holding
+              one arrow was ~56px of dead height under every rail */}
+          <div className="mt-3 hidden justify-end gap-2 sm:flex">
             {button(-1)}
             {button(1)}
           </div>
