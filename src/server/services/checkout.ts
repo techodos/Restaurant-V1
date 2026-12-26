@@ -106,6 +106,7 @@ export async function placeOrder(
       userId: visitor.userId ?? null,
       actor: input.fullName,
       idempotencyKey: input.idempotencyKey ?? null,
+      expectedTotal: input.expectedTotal ?? null,
     },
     { customerId: visitor.customerId ?? null },
   );

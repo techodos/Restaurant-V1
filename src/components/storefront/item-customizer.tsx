@@ -65,7 +65,10 @@ export function ItemCustomizer({
   const branching = useBranching();
   const gate = branching.gate(orderType);
   const offHere = branching.isOffHere(item.id);
-  const orderable = item.isAvailable && !offHere;
+  // a required group with fewer available options than it asks for (being set up, or every option sold out) can never
+  // be satisfied: show the dish as unavailable instead of a form that always fails (the server refuses it too)
+  const unconfigurable = item.addonGroups.some((group) => group.isActive && group.minSelect > group.addons.filter((addon) => addon.isAvailable).length);
+  const orderable = item.isAvailable && !offHere && !unconfigurable;
 
   const variant = item.variants.find((candidate) => candidate.id === variantId) ?? null;
 
@@ -227,7 +230,7 @@ export function ItemCustomizer({
             <legend className="mb-1 flex w-full items-baseline justify-between text-[15px] font-semibold">
               {group.name}
               <span className="text-xs font-medium text-[var(--color-muted-ink)]">
-                {group.minSelect > 0 ? `Choose ${group.minSelect}` : "Optional"}
+                {group.minSelect <= 0 ? "Optional" : group.maxSelect > group.minSelect ? `At least ${group.minSelect}` : `Choose ${group.minSelect}`}
                 {group.maxSelect > 1 ? (
                   <span className="tabular">
                     {" "}

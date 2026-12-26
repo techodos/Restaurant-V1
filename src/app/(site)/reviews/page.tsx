@@ -32,7 +32,7 @@ export async function generateMetadata(): Promise<Metadata> {
       title: "Reviews",
       description:
         breakdown.count > 0
-          ? `${breakdown.average.toFixed(1)} out of 5 from ${breakdown.count} verified reviews at ${restaurant.name}.`
+          ? `${breakdown.average.toFixed(1)} out of 5 from ${breakdown.count} reviews at ${restaurant.name}.`
           : `Read guest reviews for ${restaurant.name}.`,
       alternates: { canonical: `/reviews` },
     };
@@ -90,7 +90,7 @@ async function renderReviews(
         subtitle={
           heading.subtitle ??
           (breakdown.count > 0
-            ? `${breakdown.count} verified review${breakdown.count === 1 ? "" : "s"} from real orders and bookings.`
+            ? `${breakdown.count} review${breakdown.count === 1 ? "" : "s"} from our guests.`
             : "No published reviews yet. Be the first to write one.")
         }
         aside={
@@ -102,7 +102,7 @@ async function renderReviews(
               </p>
               <div>
                 <RatingStars rating={breakdown.average} size="md" className="lg:mt-2 lg:justify-end" />
-                <p className="mt-1.5 text-[13px] text-white/70">out of 5 · {breakdown.count} verified review{breakdown.count === 1 ? "" : "s"}</p>
+                <p className="mt-1.5 text-[13px] text-white/70">out of 5 · {breakdown.count} review{breakdown.count === 1 ? "" : "s"}</p>
               </div>
             </div>
           ) : null

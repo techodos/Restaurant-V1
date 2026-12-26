@@ -46,7 +46,8 @@ export default async function AdminMenuPage({ searchParams }: MenuAdminPageProps
   const allBranchesView = scope.choices.length > 1 && !scope.current;
   const [categories, items, branches, overrides, offByBranch] = await Promise.all([
     listCategoriesForAdmin(restaurant.id, ctx),
-    listMenuItemsForAdmin(restaurant.id, category ? { categoryId: category } : {}, ctx),
+    // every dish (the repository's default of 200 silently hid the rest of a large menu under "All items")
+    listMenuItemsForAdmin(restaurant.id, { ...(category ? { categoryId: category } : {}), limit: 500 }, ctx),
     // locked staff have no `choices`; everyone else's are already the active branches
     scope.locked ? getLocations(restaurant.id, { activeOnly: true }) : scope.choices,
     scope.current && (scope.locked || scope.choices.length > 1) ? getLocationItemOverridesForAdmin(scope.current.id, ctx) : null,
@@ -134,7 +135,7 @@ export default async function AdminMenuPage({ searchParams }: MenuAdminPageProps
       </div>
 
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[17rem_minmax(0,1fr)]">
-        <Card className="hidden p-2 lg:sticky lg:top-24 lg:block">
+        <Card className="hidden p-2 lg:sticky lg:top-24 lg:block lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:overscroll-contain">
           <p className="px-2.5 pb-2 pt-1.5 label-caps font-semibold text-[var(--color-muted-ink)]">Categories</p>
           <CategoryManager
             categories={categories}

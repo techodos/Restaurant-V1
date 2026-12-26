@@ -12,6 +12,11 @@
  *   - Logo: an original SVG roundel in GRUK's colours, not the official file.
  *   - Opening hours, map pin (approximate), delivery areas and fees, coupons, email domain, staff, customers, orders.
  * No reviews are seeded: a real restaurant's demo must not show invented customer reviews.
+ *
+ * DEMO ADDITIONS (2026-12-14, MORE_CATEGORIES / MORE_ITEMS below): a Combos category plus extra burgers, tenders, sides
+ * and drinks so the demo menu looks full. These dishes are NOT on GRUK's real menu: names, prices and descriptions are
+ * stand-ins written for the demo, photos are the same stock stand-ins. Tell GRUK so, and replace or delete them
+ * (`npx tsx scripts/db/gruk/more-menu.ts --remove`) before going live.
  */
 
 /** Deterministic, valid v4-shaped uuids: group = kind of row, n = ordinal. Prefix 6a0c is this tenant's own. */
@@ -173,7 +178,7 @@ export interface SeedCategory { slug: string; name: string; description: string;
 
 const m = (file: string) => `${IMG}/menu/${file}.jpg`;
 
-export const CATEGORIES: SeedCategory[] = [
+const BASE_CATEGORIES: SeedCategory[] = [
   { slug: "beef-burgers", name: "Beef Burgers", description: "Double-smashed beef. We don't do medium.", image: m("smash-attack"), icon: "beef", featured: true },
   { slug: "chicken-burgers", name: "Chicken Burgers", description: "Crunchy, saucy, with a kick.", image: m("crunch-mode"), icon: "drumstick", featured: true },
   { slug: "tenders", name: "Tenders", description: "Three ways: fiery, spicy or glazed.", image: m("tenders"), icon: "flame", featured: true },
@@ -182,6 +187,12 @@ export const CATEGORIES: SeedCategory[] = [
   { slug: "add-ons", name: "Add Ons", description: "Stack it your way.", image: m("extra-cheese-slice"), icon: "star" },
   { slug: "beverages", name: "Beverages", description: "Something cold.", image: m("pepsi"), icon: "cup-soda" },
 ];
+
+/** demo addition: sorts BEFORE the real categories (more-menu.ts gives it sort_order 0, a reseed puts it first) */
+export const MORE_CATEGORIES: SeedCategory[] = [
+  { slug: "combos", name: "Combos", description: "Burger, fries and a drink. One tap.", image: m("duo-combo"), icon: "award", featured: true },
+];
+export const CATEGORIES: SeedCategory[] = [...MORE_CATEGORIES, ...BASE_CATEGORIES];
 
 export interface SeedVariant { name: string; price: string; isDefault?: boolean }
 export interface SeedAddonGroup {
@@ -214,7 +225,7 @@ const DIPS: SeedAddonGroup = {
   ],
 };
 
-export const ITEMS: SeedItem[] = [
+const BASE_ITEMS: SeedItem[] = [
   // ── Beef Burgers ─────────────────────────────────────────────────────────
   {
     name: "Solid Smash", slug: "solid-smash", category: "beef-burgers", image: m("smash-attack"),
@@ -311,6 +322,169 @@ export const ITEMS: SeedItem[] = [
   { name: "Aquafina Water", slug: "aquafina-water", category: "beverages", image: m("aquafina-water"), price: "90.00", prepTime: 1, description: "500 ml bottle." },
   { name: "Pepsi", slug: "pepsi", category: "beverages", image: m("pepsi"), price: "150.00", prepTime: 1, description: "345 ml can." },
 ];
+
+// ---------------------------------------------------------------------------
+// DEMO ADDITIONS: not on GRUK's real menu (see the header). Same shapes as the real items.
+// ---------------------------------------------------------------------------
+const opt = (name: string, price = "0.00", isDefault = false) => ({ name, price, isDefault });
+/** the burgers a combo can be built around; the dearer ones cost the difference over the cheapest */
+const comboBurgers = (name: string): SeedAddonGroup => ({
+  name, isRequired: true, minSelect: 1, maxSelect: 1,
+  addons: [opt("Pookie Bird", "0.00", true), opt("Jawbreaker", "50.00"), opt("Doomsday", "50.00"), opt("Solid Smash", "100.00"), opt("Shroom-e-alaa", "150.00"), opt("The Pepper Melt", "250.00")],
+});
+const comboDrinks = (name: string, pickTwo = false): SeedAddonGroup => ({
+  name, isRequired: true, minSelect: pickTwo ? 2 : 1, maxSelect: pickTwo ? 2 : 1,
+  addons: [opt("Pepsi", "0.00", true), opt("Aquafina Water", "0.00", pickTwo), opt("Lemonade", "130.00"), opt("Mint Lemonade", "150.00")],
+});
+const comboDips = (name: string): SeedAddonGroup => ({
+  name, isRequired: true, minSelect: 1, maxSelect: 1,
+  addons: [opt("Garlic Ghost", "0.00", true), opt("Gruk'd Secret"), opt("Chaos")],
+});
+
+export const MORE_ITEMS: SeedItem[] = [
+  // ── Combos ───────────────────────────────────────────────────────────────
+  {
+    name: "Solo Combo", slug: "solo-combo", category: "combos", image: m("student-combo"),
+    price: "1290.00", featured: true, prepTime: 14,
+    shortDescription: "Any burger, plain fries and a drink",
+    description: "Pick your burger, then plain fries and a drink. Start with Pookie Bird and move up to any beef burger for the difference.",
+    addonGroups: [
+      comboBurgers("Pick your burger"), comboDrinks("Pick your drink"),
+      { name: "Upgrade your fries", maxSelect: 1, addons: [opt("Garlic Parm Fries", "200.00"), opt("Cheesy AF Fries", "250.00")] },
+    ],
+  },
+  {
+    name: "Duo Combo", slug: "duo-combo", category: "combos", image: m("duo-combo"),
+    price: "2290.00", featured: true, prepTime: 16,
+    shortDescription: "Two burgers, fries to share, two drinks",
+    description: "Two burgers of your choice, a plate of plain fries to share and two drinks. Date night, or just two hungry people.",
+    addonGroups: [comboBurgers("First burger"), comboBurgers("Second burger"), comboDrinks("Pick 2 drinks", true)],
+  },
+  {
+    name: "Late Night Combo", slug: "late-night-combo", category: "combos", image: m("late-night-combo"),
+    price: "1590.00", prepTime: 14,
+    shortDescription: "Burger, Cheesy AF Fries, a dip and a drink",
+    description: "Any burger with a full portion of Cheesy AF Fries, a dip to dunk in and a drink. Made for after the movie.",
+    addonGroups: [comboBurgers("Pick your burger"), comboDips("Pick your dip"), comboDrinks("Pick your drink")],
+  },
+  {
+    name: "Squad Box", slug: "squad-box", category: "combos", image: m("squad-box"),
+    price: "4590.00", prepTime: 20,
+    shortDescription: "2 Solid Smash, 2 Pookie Bird, 2 fries, 4 Pepsi",
+    description: "Two Solid Smash, two Pookie Bird, two portions of plain fries and four Pepsi. Feeds four, or two people who don't do medium.",
+    addonGroups: [DIPS],
+  },
+
+  // ── Beef Burgers ─────────────────────────────────────────────────────────
+  {
+    name: "OG Smash", slug: "og-smash", category: "beef-burgers", image: m("the-og"),
+    price: "790.00", prepTime: 10,
+    shortDescription: "Single smash, American cheese, the classics",
+    description: "One smashed beef patty with melted American cheese, crisp iceberg, tomato, red onion and pickles on a toasted bun. The one to start with.",
+    addonGroups: [BURGER_ADD_ONS],
+  },
+  {
+    name: "Main Character", slug: "main-character", category: "beef-burgers", image: m("main-character"),
+    price: "1090.00", prepTime: 12,
+    shortDescription: "Double smash, melted cheese, creamy house sauce",
+    description: "Two smashed beef patties, melted cheese, pickles, crisp iceberg and a creamy house sauce on a toasted bun.",
+    addonGroups: [BURGER_ADD_ONS],
+  },
+  {
+    name: "Sauce Boss", slug: "sauce-boss", category: "beef-burgers", image: m("sauce-boss"),
+    price: "1140.00", prepTime: 13, spiceLevel: 1,
+    shortDescription: "Double smash, melted cheese, smoky glaze",
+    description: "Double smashed beef patties under melted cheese and a glossy, smoky glaze, with crisp iceberg. Messy on purpose.",
+    addonGroups: [BURGER_ADD_ONS],
+  },
+  {
+    name: "Triple Stack", slug: "triple-stack", category: "beef-burgers", image: m("triple-threat"),
+    price: "1390.00", featured: true, prepTime: 15,
+    shortDescription: "Three smashed patties, triple cheese",
+    description: "Three smashed beef patties, three slices of melted cheese, pickles and house sauce. For when double isn't enough. We don't do medium.",
+    addonGroups: [BURGER_ADD_ONS],
+  },
+
+  // ── Chicken Burgers ──────────────────────────────────────────────────────
+  {
+    name: "Hot Take", slug: "hot-take", category: "chicken-burgers", image: m("hot-take"),
+    price: "960.00", prepTime: 12, spiceLevel: 2,
+    shortDescription: "Crispy chicken, jalapeño, hot glaze",
+    description: "Crispy fried chicken with a hot glaze, jalapeño and crisp iceberg on a toasted bun. An opinion with a kick.",
+    addonGroups: [BURGER_ADD_ONS],
+  },
+
+  // ── Tenders ──────────────────────────────────────────────────────────────
+  {
+    name: "Buffalo Wings", slug: "buffalo-wings", category: "tenders", image: m("buffalo-wings"),
+    price: "950.00", prepTime: 14, spiceLevel: 2,
+    description: "Six crispy wings tossed in a tangy buffalo sauce.",
+    addonGroups: [DIPS],
+  },
+  {
+    name: "Tender Bucket", slug: "tender-bucket", category: "tenders", image: m("bucket"),
+    price: "1650.00", prepTime: 15,
+    description: "A bucket of crispy chicken tenders for the table. Pick a dip, or three.",
+    addonGroups: [DIPS],
+  },
+
+  // ── Fries ────────────────────────────────────────────────────────────────
+  {
+    name: "Cheesy AF Fries", slug: "cheesy-af-fries", category: "fries", image: m("cheesy-af-fries"),
+    price: "650.00", featured: true, prepTime: 8, dietaryTags: ["vegetarian"],
+    description: "Crispy fries smothered in a rich cheese sauce.",
+    addonGroups: [DIPS],
+  },
+  {
+    name: "Garlic Parm Fries", slug: "garlic-parm-fries", category: "fries", image: m("garlic-parm-fries"),
+    price: "600.00", prepTime: 8, dietaryTags: ["vegetarian"],
+    description: "Crispy fries tossed in garlic and parmesan, finished with parsley.",
+    addonGroups: [DIPS],
+  },
+  {
+    name: "Onion Rings", slug: "onion-rings", category: "fries", image: m("onion-rings"),
+    price: "550.00", prepTime: 8, dietaryTags: ["vegetarian"],
+    description: "Thick-cut onion rings in a crunchy golden batter.",
+    addonGroups: [DIPS],
+  },
+
+  // ── Beverages ────────────────────────────────────────────────────────────
+  {
+    name: "Chocolate Shake", slug: "chocolate-shake", category: "beverages", image: m("choc-shake"),
+    price: "450.00", prepTime: 5, dietaryTags: ["vegetarian"],
+    description: "A thick, cold chocolate milkshake.",
+  },
+  {
+    name: "Cookie Shake", slug: "cookie-shake", category: "beverages", image: m("cookie-shake"),
+    price: "480.00", prepTime: 5, dietaryTags: ["vegetarian"],
+    description: "Cookies blended into a creamy shake with a chocolate swirl.",
+  },
+  {
+    name: "Strawberry Shake", slug: "strawberry-shake", category: "beverages", image: m("strawberry-shake"),
+    price: "450.00", prepTime: 5, dietaryTags: ["vegetarian"],
+    description: "A cold, creamy strawberry milkshake.",
+  },
+  {
+    name: "Freak Shake", slug: "freak-shake", category: "beverages", image: m("freak-shake"),
+    price: "650.00", featured: true, prepTime: 7, dietaryTags: ["vegetarian"],
+    description: "The big one: a loaded chocolate shake with cookies and drizzle, in a jar. Made to be photographed.",
+  },
+  {
+    name: "Lemonade", slug: "lemonade", category: "beverages", image: m("lemonade"),
+    price: "280.00", prepTime: 3, dietaryTags: ["vegetarian"],
+    description: "Fresh, sharp, ice-cold lemonade.",
+    variants: [{ name: "Regular", price: "280.00", isDefault: true }, { name: "Large", price: "380.00" }],
+  },
+  {
+    name: "Mint Lemonade", slug: "mint-lemonade", category: "beverages", image: m("mint-lemonade"),
+    price: "300.00", prepTime: 3, dietaryTags: ["vegetarian"],
+    description: "Lemonade with fresh mint and lime.",
+    variants: [{ name: "Regular", price: "300.00", isDefault: true }, { name: "Large", price: "400.00" }],
+  },
+];
+
+export const ITEMS: SeedItem[] = [...BASE_ITEMS, ...MORE_ITEMS];
+
 
 /** NOT public: demo delivery areas and fees around Cantt, to be set by the restaurant */
 export const ZONES = [
@@ -440,7 +614,7 @@ export const HOME_SECTIONS = [
     itemSlugs: ["pookie-bird", "jawbreaker", "doomsday"], limit: 3, layout: "grid",
   },
   {
-    type: "menu_categories", enabled: true, title: "PICK YOUR SIDE OF THE MENU", subtitle: "Beef, chicken, tenders, fries, dips and the extras.", limit: 7, showImages: true,
+    type: "menu_categories", enabled: true, title: "PICK YOUR SIDE OF THE MENU", subtitle: "Combos, beef, chicken, tenders, fries, dips and the extras.", limit: 8, showImages: true,
   },
   {
     type: "menu_preview", enabled: true, title: "TENDERS THREE WAYS", subtitle: "Fiery, spicy or glazed. Pick a dip, or three.",

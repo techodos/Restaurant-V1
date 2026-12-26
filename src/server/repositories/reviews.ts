@@ -97,22 +97,22 @@ export async function getRatingBreakdown(
   }
   const rows = await getDb({ restaurantId }).query<Row>(
     ctx,
-    `select rating, count(*) as count,
-            avg(rating) over () as average,
-            count(*) over () as total
-       from reviews where ${where} group by rating`,
+    `select rating, count(*) as count from reviews where ${where} group by rating`,
     params,
   );
   const distribution: RatingBreakdown["distribution"] = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
   let count = 0;
-  let average = 0;
+  let sum = 0;
   for (const row of rows) {
     const rating = num(row.rating) as 1 | 2 | 3 | 4 | 5;
-    if (rating >= 1 && rating <= 5) distribution[rating] = num(row.count);
-    count += num(row.count);
-    average = num(row.average);
+    const n = num(row.count);
+    if (rating >= 1 && rating <= 5) distribution[rating] = n;
+    count += n;
+    sum += rating * n;
   }
-  return { average: Number(average.toFixed(2)), count, distribution };
+  // weighted by how many reviews gave each rating (an `avg(rating) over ()` after `group by rating` averaged the
+  // distinct ratings instead: seven 5★ + one 4★ read as 4.5, not 4.9)
+  return { average: count ? Number((sum / count).toFixed(2)) : 0, count, distribution };
 }
 
 export interface ReviewInput {

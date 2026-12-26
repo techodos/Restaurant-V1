@@ -1,200 +1,288 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
-import { Loader2, Plus, Trash2 } from "lucide-react";
-import { toast } from "sonner";
+import { memo, useCallback, type Dispatch, type SetStateAction } from "react";
+import { CheckSquare, CircleDot, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import {
-  deleteAddonAction,
-  deleteAddonGroupAction,
-  saveAddonAction,
-  saveAddonGroupAction,
-} from "@/app/admin/(dashboard)/menu/items/actions";
+import { FieldError, Input, Label } from "@/components/ui/input";
 import type { MenuAddonGroup } from "@/shared/contract/models";
-import { useConfirm } from "@/components/ui/confirm-dialog";
+import { cn } from "@/shared/utils";
+import { AdminSwitch } from "@/components/admin/admin-switch";
+import { newRowKey } from "@/components/admin/variant-manager";
 
-type Addon = MenuAddonGroup["addons"][number];
-
-function AddonRow({
-  menuItemId,
-  addonGroupId,
-  addon,
-  onSaved,
-}: {
-  menuItemId: string;
-  addonGroupId: string;
-  addon?: Addon;
-  onSaved: () => void;
-}) {
-  const [name, setName] = useState(addon?.name ?? "");
-  const [price, setPrice] = useState(addon?.price ?? "0");
-  const [pending, startTransition] = useTransition();
-
-  function submit(event: React.FormEvent) {
-    event.preventDefault();
-    startTransition(() => {
-      saveAddonAction(menuItemId, addonGroupId, { id: addon?.id, name, price }).then((result) => {
-        if (!result.success) {
-          toast.error(result.error.message);
-          return;
-        }
-        toast.success("Add-on saved.");
-        if (!addon) {
-          setName("");
-          setPrice("0");
-        }
-        onSaved();
-      });
-    });
-  }
-
-  return (
-    <form onSubmit={submit} className="flex min-w-0 flex-1 items-center gap-2">
-      <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Add-on name" className="h-9 min-w-0 flex-1 text-sm sm:w-40 sm:flex-none" required />
-      <Input value={price} onChange={(event) => setPrice(event.target.value)} placeholder="Price" inputMode="decimal" className="h-9 w-20 shrink-0 text-sm sm:w-24" required />
-      <Button type="submit" size="sm" variant={addon ? "outline" : "primary"} disabled={pending}>
-        {pending ? (
-          <Loader2 className="size-4 animate-spin" aria-hidden />
-        ) : addon ? (
-          "Save"
-        ) : (
-          <>
-            <Plus className="size-4" aria-hidden /> Add
-          </>
-        )}
-      </Button>
-    </form>
-  );
+export interface AddonRow {
+  key: string;
+  id?: string;
+  name: string;
+  price: string;
+  /** an existing add-on switched off (no UI for it yet): counts against a required group's choices */
+  isAvailable: boolean;
 }
 
-function AddonGroupCard({ menuItemId, group, onChanged }: { menuItemId: string; group: MenuAddonGroup; onChanged: () => void }) {
-  const [deletingAddonId, setDeletingAddonId] = useState<string | null>(null);
-  const [deletingGroup, setDeletingGroup] = useState(false);
-  const [, startTransition] = useTransition();
-  const { confirm, dialog } = useConfirm();
+/** `minSelect` 0 = optional, >= 1 = required; `maxSelect` 1 = radio buttons for the guest, > 1 = checkboxes. */
+export interface AddonGroupRow {
+  key: string;
+  id?: string;
+  name: string;
+  minSelect: number;
+  maxSelect: number;
+  isActive: boolean;
+  addons: AddonRow[];
+}
 
-  async function handleDeleteAddon(addonId: string) {
-    if (!(await confirm({ title: "Delete this add-on?", variant: "danger", confirmLabel: "Delete" }))) return;
-    setDeletingAddonId(addonId);
-    startTransition(() => {
-      deleteAddonAction(menuItemId, addonId).then((result) => {
-        setDeletingAddonId(null);
-        if (!result.success) {
-          toast.error(result.error.message);
-          return;
-        }
-        onChanged();
-      });
-    });
+export function toAddonGroupRows(groups: MenuAddonGroup[] = []): AddonGroupRow[] {
+  return groups.map((group) => ({
+    key: group.id,
+    id: group.id,
+    name: group.name,
+    minSelect: group.minSelect,
+    maxSelect: group.maxSelect,
+    isActive: group.isActive,
+    addons: group.addons.map((addon) => ({ key: addon.id, id: addon.id, name: addon.name, price: addon.price, isAvailable: addon.isAvailable })),
+  }));
+}
+
+/** What the guest will see, in words (item-customizer.tsx renders maxSelect 1 as radios, more as checkboxes). */
+function guestSees(group: AddonGroupRow): string {
+  if (group.maxSelect === 1) return group.minSelect >= 1 ? "Guests must pick 1 (round buttons)." : "Guests may pick 1, or skip (round buttons).";
+  const range = group.minSelect >= 1 ? `at least ${group.minSelect}, up to ${group.maxSelect}` : `up to ${group.maxSelect}, or skip`;
+  return `Guests tick ${range} (checkboxes).`;
+}
+
+const count = (value: string, fallback: number) => {
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) ? parsed : fallback;
+};
+
+/**
+ * One group. Memoised with key-based callbacks: typing in one option re-renders this card only, not every group of the
+ * dish (measured: ~60 ms per keystroke on a 10-group dish with a 4x-throttled CPU before).
+ */
+const GroupCard = memo(function GroupCard({
+  group,
+  index,
+  onUpdate,
+  onRemoveGroup,
+  onRemoveAddon,
+  errors,
+}: {
+  group: AddonGroupRow;
+  index: number;
+  onUpdate: (groupKey: string, patch: Partial<AddonGroupRow> | ((group: AddonGroupRow) => Partial<AddonGroupRow>)) => void;
+  onRemoveGroup: (group: AddonGroupRow) => void;
+  onRemoveAddon: (groupKey: string, addon: AddonRow) => void;
+  errors: Record<string, string>;
+}) {
+  const onChange = (patch: Partial<AddonGroupRow>) => onUpdate(group.key, patch);
+  const onRemove = () => onRemoveGroup(group);
+  const prefix = `options.addonGroups.${index}`;
+  const several = group.maxSelect > 1;
+  const required = group.minSelect >= 1;
+  const available = group.addons.filter((addon) => addon.isAvailable).length;
+  const updateAddon = (key: string, patch: Partial<AddonRow>) =>
+    onUpdate(group.key, (current) => ({ addons: current.addons.map((addon) => (addon.key === key ? { ...addon, ...patch } : addon)) }));
+
+  function setMode(next: "one" | "several") {
+    if (next === "one") onChange({ maxSelect: 1, minSelect: required ? 1 : 0 });
+    else onChange({ maxSelect: Math.max(2, Math.min(group.addons.length || 2, 3)), minSelect: required ? 1 : 0 });
   }
 
-  async function handleDeleteGroup() {
-    if (!(await confirm({ title: `Delete "${group.name}"?`, description: "All its add-ons are deleted too.", variant: "danger", confirmLabel: "Delete" })))
-      return;
-    setDeletingGroup(true);
-    startTransition(() => {
-      deleteAddonGroupAction(menuItemId, group.id).then((result) => {
-        setDeletingGroup(false);
-        if (!result.success) {
-          toast.error(result.error.message);
-          return;
-        }
-        onChanged();
-      });
-    });
-  }
+  const modeButton = (mode: "one" | "several", icon: React.ReactNode, label: string) => {
+    const on = (mode === "several") === several;
+    return (
+      <button
+        type="button"
+        role="radio"
+        aria-checked={on}
+        onClick={() => setMode(mode)}
+        className={cn(
+          "flex min-h-10 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-[calc(var(--radius-brand)-2px)] px-2 text-[13px] font-medium transition-colors sm:px-3 sm:text-sm",
+          on ? "bg-[var(--color-surface)] text-[var(--color-ink)] shadow-[0_1px_2px_rgb(0_0_0/0.12)]" : "text-[var(--color-muted-ink)] hover:text-[var(--color-ink)]",
+        )}
+      >
+        {icon}
+        {label}
+      </button>
+    );
+  };
 
   return (
-    <div className="surface-flat p-4">
-      {dialog}
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="font-medium">{group.name}</p>
-          <p className="text-xs text-[var(--color-muted-ink)]">
-            {group.isRequired ? `Required · choose ${group.minSelect}-${group.maxSelect}` : `Optional · up to ${group.maxSelect}`}
-          </p>
+    <div className="surface-flat space-y-4 p-3 sm:p-4">
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <Label htmlFor={`${group.key}-name`}>Group name</Label>
+          <Input
+            id={`${group.key}-name`}
+            value={group.name}
+            onChange={(event) => onChange({ name: event.target.value })}
+            placeholder="e.g. Extra toppings"
+            aria-invalid={Boolean(errors[`${prefix}.name`])}
+            autoFocus={!group.id && !group.name}
+            maxLength={120}
+          />
+          <FieldError>{errors[`${prefix}.name`]}</FieldError>
         </div>
-        <Button size="icon" variant="ghost" onClick={handleDeleteGroup} disabled={deletingGroup} aria-label="Delete group">
-          {deletingGroup ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Trash2 className="size-4" aria-hidden />}
+        <Button type="button" size="icon" variant="ghost" className="mt-6 size-10 shrink-0 hover:text-[var(--color-danger)]" onClick={onRemove} aria-label={`Remove group ${group.name || index + 1}`}>
+          <Trash2 className="size-4" aria-hidden />
         </Button>
       </div>
 
-      <div className="mt-3 space-y-2">
-        {group.addons.map((addon) => (
-          <div key={addon.id} className="flex items-center justify-between gap-2">
-            <AddonRow menuItemId={menuItemId} addonGroupId={group.id} addon={addon} onSaved={onChanged} />
-            <Button
-              size="icon"
-              variant="ghost"
-              onClick={() => handleDeleteAddon(addon.id)}
-              disabled={deletingAddonId === addon.id}
-              aria-label="Delete add-on"
-            >
-              {deletingAddonId === addon.id ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Trash2 className="size-4" aria-hidden />}
-            </Button>
-          </div>
-        ))}
-        <AddonRow menuItemId={menuItemId} addonGroupId={group.id} onSaved={onChanged} />
+      <div className="space-y-3 rounded-[var(--radius-brand)] bg-[var(--tint)] p-3">
+        <div role="radiogroup" aria-label="How many can guests choose" className="flex gap-1 rounded-[var(--radius-brand)] bg-[color-mix(in_srgb,var(--color-ink)_6%,transparent)] p-1">
+          {modeButton("one", <CircleDot className="hidden size-4 sm:block" aria-hidden />, "One choice")}
+          {modeButton("several", <CheckSquare className="hidden size-4 sm:block" aria-hidden />, "Several choices")}
+        </div>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+          <label className="flex items-center gap-2.5 text-sm font-medium" htmlFor={`${group.key}-required`}>
+            <AdminSwitch
+              id={`${group.key}-required`}
+              checked={required}
+              onChange={(on) => onChange({ minSelect: on ? 1 : 0 })}
+              aria-label="Required"
+            />
+            Required
+          </label>
+          {several ? (
+            <>
+              {required ? (
+                <label className="flex items-center gap-2 text-sm">
+                  At least
+                  <Input
+                    type="number"
+                    min={1}
+                    max={group.maxSelect}
+                    value={group.minSelect}
+                    onChange={(event) => onChange({ minSelect: Math.max(1, count(event.target.value, 1)) })}
+                    className="h-10 w-16 px-2 text-center"
+                    aria-label="Minimum choices"
+                  />
+                </label>
+              ) : null}
+              <label className="flex items-center gap-2 text-sm">
+                Up to
+                <Input
+                  type="number"
+                  min={2}
+                  max={50}
+                  value={group.maxSelect}
+                  onChange={(event) => onChange({ maxSelect: Math.max(2, count(event.target.value, 2)) })}
+                  className="h-10 w-16 px-2 text-center"
+                  aria-label="Maximum choices"
+                />
+              </label>
+            </>
+          ) : null}
+        </div>
+        <p className="text-xs text-[var(--color-muted-ink)]">{guestSees(group)}</p>
+        <FieldError>{errors[`${prefix}.minSelect`] ?? errors[`${prefix}.maxSelect`]}</FieldError>
+      </div>
+
+      <div className="space-y-2">
+        <p className="flex justify-between text-sm font-medium">
+          Options <span className="w-[8.5rem] text-xs font-normal text-[var(--color-muted-ink)] sm:w-[10rem]">Extra price</span>
+        </p>
+        {group.addons.map((addon, addonIndex) => {
+          const nameError = errors[`${prefix}.addons.${addonIndex}.name`];
+          const priceError = errors[`${prefix}.addons.${addonIndex}.price`];
+          return (
+            <div key={addon.key} className="grid grid-cols-[minmax(0,1fr)_5.5rem_2.5rem] items-start gap-2 sm:grid-cols-[minmax(0,1fr)_7rem_2.5rem]">
+              <div className="min-w-0">
+                <Input
+                  value={addon.name}
+                  onChange={(event) => updateAddon(addon.key, { name: event.target.value })}
+                  placeholder="Option name (e.g. Extra cheese)"
+                  aria-label={`Option ${addonIndex + 1} name`}
+                  aria-invalid={Boolean(nameError)}
+                  autoFocus={!addon.id && !addon.name && (addonIndex > 0 || Boolean(group.id))}
+                  maxLength={120}
+                  className="h-10 text-sm"
+                />
+                <FieldError>{nameError}</FieldError>
+              </div>
+              <div className="min-w-0">
+                <Input
+                  value={addon.price}
+                  onChange={(event) => updateAddon(addon.key, { price: event.target.value })}
+                  placeholder="0 = free"
+                  aria-label={`Option ${addonIndex + 1} price`}
+                  aria-invalid={Boolean(priceError)}
+                  inputMode="decimal"
+                  className="h-10 text-sm"
+                />
+                <FieldError>{priceError}</FieldError>
+              </div>
+              <Button type="button" size="icon" variant="ghost" className="size-10 hover:text-[var(--color-danger)]" onClick={() => onRemoveAddon(group.key, addon)} aria-label={`Remove option ${addon.name || addonIndex + 1}`}>
+                <Trash2 className="size-4" aria-hidden />
+              </Button>
+            </div>
+          );
+        })}
+        <FieldError>{errors[`${prefix}.addons`]}</FieldError>
+        {group.isActive && group.minSelect > available && group.addons.length >= group.minSelect ? (
+          <p role="status" className="text-xs font-medium text-[var(--color-danger)]">
+            Only {available} of these options {available === 1 ? "is" : "are"} available, so customers can&apos;t order this item until {group.minSelect} {group.minSelect === 1 ? "is" : "are"}.
+          </p>
+        ) : null}
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="text-[var(--color-brand)]"
+          onClick={() => onUpdate(group.key, (current) => ({ addons: [...current.addons, { key: newRowKey(), name: "", price: "0", isAvailable: true }] }))}
+        >
+          <Plus className="size-4" aria-hidden /> Add option
+        </Button>
       </div>
     </div>
   );
-}
+});
 
-function NewGroupForm({ menuItemId, onSaved }: { menuItemId: string; onSaved: () => void }) {
-  const [name, setName] = useState("");
-  const [isRequired, setIsRequired] = useState(false);
-  const [pending, startTransition] = useTransition();
-
-  function submit(event: React.FormEvent) {
-    event.preventDefault();
-    startTransition(() => {
-      saveAddonGroupAction(menuItemId, { name, isRequired, minSelect: isRequired ? 1 : 0, maxSelect: 1 }).then((result) => {
-        if (!result.success) {
-          toast.error(result.error.message);
-          return;
-        }
-        toast.success("Group added.");
-        setName("");
-        setIsRequired(false);
-        onSaved();
-      });
-    });
-  }
-
-  return (
-    <form
-      onSubmit={submit}
-      className="flex flex-wrap items-center gap-2 rounded-[var(--radius-brand)] border border-dashed border-[var(--color-hairline)] p-3"
-    >
-      <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Group name (e.g. Extras)" className="w-52" required />
-      <label className="flex items-center gap-1.5 text-sm">
-        <input type="checkbox" checked={isRequired} onChange={(event) => setIsRequired(event.target.checked)} /> Required
-      </label>
-      <Button type="submit" size="sm" disabled={pending}>
-        {pending ? (
-          <Loader2 className="size-4 animate-spin" aria-hidden />
-        ) : (
-          <>
-            <Plus className="size-4" aria-hidden /> Add group
-          </>
-        )}
-      </Button>
-    </form>
+/**
+ * The dish's add-on groups, edited in place and saved with the dish by the item form's "Save changes" (one
+ * transaction). `errors` uses the server's keys: `options.addonGroups.<index>.<field>`.
+ */
+export const AddonGroupEditor = memo(function AddonGroupEditor({
+  groups,
+  onChange,
+  onRemoveGroup,
+  onRemoveAddon,
+  errors,
+}: {
+  groups: AddonGroupRow[];
+  /** a state setter (functional updates keep the per-group callbacks stable) */
+  onChange: Dispatch<SetStateAction<AddonGroupRow[]>>;
+  onRemoveGroup: (group: AddonGroupRow) => void;
+  onRemoveAddon: (addon: AddonRow) => void;
+  errors: Record<string, string>;
+}) {
+  const onUpdate = useCallback(
+    (groupKey: string, patch: Partial<AddonGroupRow> | ((group: AddonGroupRow) => Partial<AddonGroupRow>)) =>
+      onChange((current) => current.map((group) => (group.key === groupKey ? { ...group, ...(typeof patch === "function" ? patch(group) : patch) } : group))),
+    [onChange],
   );
-}
-
-export function AddonGroupManager({ menuItemId, groups }: { menuItemId: string; groups: MenuAddonGroup[] }) {
-  const router = useRouter();
-  const refresh = () => router.refresh();
+  const removeAddon = useCallback(
+    (groupKey: string, addon: AddonRow) => {
+      onRemoveAddon(addon);
+      onUpdate(groupKey, (group) => ({ addons: group.addons.filter((candidate) => candidate.key !== addon.key) }));
+    },
+    [onRemoveAddon, onUpdate],
+  );
 
   return (
     <div className="space-y-3">
-      {groups.map((group) => (
-        <AddonGroupCard key={group.id} menuItemId={menuItemId} group={group} onChanged={refresh} />
+      {groups.length === 0 ? <p className="text-sm text-[var(--color-muted-ink)]">No add-ons yet.</p> : null}
+      {groups.map((group, index) => (
+        <GroupCard key={group.key} group={group} index={index} errors={errors} onUpdate={onUpdate} onRemoveGroup={onRemoveGroup} onRemoveAddon={removeAddon} />
       ))}
-      <NewGroupForm menuItemId={menuItemId} onSaved={refresh} />
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() =>
+          onChange((current) => [...current, { key: newRowKey(), name: "", minSelect: 0, maxSelect: 1, isActive: true, addons: [{ key: newRowKey(), name: "", price: "0", isAvailable: true }] }])
+        }
+      >
+        <Plus className="size-4" aria-hidden /> Add group
+      </Button>
     </div>
   );
-}
+});

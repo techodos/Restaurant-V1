@@ -41,6 +41,13 @@ export const ERROR_CODES = [
   "SIGN_IN_REQUIRED",
   "CART_TOKEN_TAKEN",
   "BUFFET_REQUIRES_DINE_IN",
+  // the total the checkout page showed is no longer the total (a price changed meanwhile): nothing was charged
+  "PRICE_CHANGED",
+  // in-store POS (SKILL.md §43)
+  "SHIFT_CLOSED",
+  "FISCAL_UNSYNCED",
+  "INVOICE_SEQ_TAKEN",
+  "ORDER_PAID",
   "INTERNAL_ERROR",
 ] as const;
 

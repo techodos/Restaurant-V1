@@ -21,9 +21,10 @@ export async function ReviewsSection({ section, context, tone }: { section: Revi
 
   return (
     <SectionShell tone={tone ?? "night"}>
-      {/* "view all" sits at the section's top right, like the other sections' links */}
+      {/* "view all" sits at the section's top right on tablet/desktop; phones get it under the reviews (below) — on its
+          own row above the heading it read as the first thing in the section */}
       {section.showCta ? (
-        <div className="mb-6 flex justify-end">
+        <div className="mb-6 hidden justify-end sm:flex">
           <Link href={reviewsHref} className="link-arrow">
             Read every review
             <ArrowRight aria-hidden />
@@ -43,7 +44,7 @@ export async function ReviewsSection({ section, context, tone }: { section: Revi
               <div className="pb-0.5">
                 <RatingStars rating={breakdown.average} size="md" />
                 <p className="tabular mt-1.5 text-[13px] text-[var(--color-muted-ink)]">
-                  {breakdown.count} verified review{breakdown.count === 1 ? "" : "s"}
+                  {breakdown.count} review{breakdown.count === 1 ? "" : "s"}
                 </p>
               </div>
             </div>
@@ -85,6 +86,14 @@ export async function ReviewsSection({ section, context, tone }: { section: Revi
           ))}
         </Rail>
       </div>
+      {section.showCta ? (
+        <div className="mt-6 sm:hidden">
+          <Link href={reviewsHref} className="link-arrow">
+            Read every review
+            <ArrowRight aria-hidden />
+          </Link>
+        </div>
+      ) : null}
     </SectionShell>
   );
 }

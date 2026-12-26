@@ -7,7 +7,7 @@ import { resolveImage } from "@/web/media";
 import { cn } from "@/shared/utils";
 import { CtaLink } from "@/components/storefront/cta-link";
 import { serviceStatus } from "@/components/storefront/service-status";
-import { CollageHero, DishesHero, FramedHero } from "@/components/storefront/sections/hero-variants";
+import { CollageHero, DishesHero, EyebrowText, FramedHero } from "@/components/storefront/sections/hero-variants";
 
 const HEIGHTS: Record<string, string> = {
   sm: "min-h-[min(48svh,420px)] md:min-h-[min(58svh,560px)]",
@@ -73,10 +73,22 @@ export function HeroSection({ section, context }: { section: HeroSectionConfig; 
             />
             {whole ? <span aria-hidden className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-[var(--color-night)] to-transparent md:hidden" /> : null}
           </div>
+          {/* phones: the text spans the full width under the photo's middle, so the side-to-side scrim below left half of
+              every line on the bright, busy side of the photo — here the photo stays clear at the top and fades to night
+              where the type sits */}
+          {!centered && !whole ? (
+            <span
+              aria-hidden
+              className="absolute inset-0 -z-10 md:hidden"
+              style={{
+                background: `linear-gradient(180deg, rgb(0 0 0 / 0.35) 0%, rgb(0 0 0 / ${Math.max(overlay - 0.2, 0.1)}) 18%, rgb(0 0 0 / ${Math.min(overlay + 0.3, 0.82)}) 46%, rgb(0 0 0 / 0.9) 70%, var(--color-night) 100%)`,
+              }}
+            />
+          ) : null}
           {/* directional scrim: dark where the type sits, the photograph left clear on the other side */}
           <span
             aria-hidden
-            className={cn("absolute inset-0 -z-10", whole && "max-md:hidden")}
+            className={cn("absolute inset-0 -z-10", whole && "max-md:hidden", !centered && !whole && "max-md:hidden")}
             style={{
               background: centered
                 ? `linear-gradient(180deg, rgb(0 0 0 / ${Math.min(overlay + 0.2, 0.85)}) 0%, rgb(0 0 0 / ${overlay}) 45%, rgb(0 0 0 / ${Math.min(overlay + 0.25, 0.9)}) 100%)`
@@ -94,12 +106,15 @@ export function HeroSection({ section, context }: { section: HeroSectionConfig; 
       <div
         className={cn(
           "container-page flex w-full flex-1 flex-col justify-end pb-9 pt-12 md:justify-center md:pb-10 md:pt-20 [[data-hero-overlay]_&]:pt-[calc(var(--header-h,4.25rem)+2.75rem)] md:[[data-hero-overlay]_&]:pt-[calc(var(--header-h,4.25rem)+3rem)]",
+          // phones, photo above the text: the photo already starts below the header, so the text needs no header padding
+          // (it left ~110px of empty night between the photo and the tagline)
+          whole && "max-md:pt-6 max-md:[[data-hero-overlay]_&]:pt-6",
           centered && "items-center text-center",
         )}
       >
         <div className={cn("max-w-[44rem]", centered && "mx-auto")}>
           {section.eyebrow ? (
-            <p className={cn("eyebrow animate-rise mb-4 !normal-case text-white/85", centered && "justify-center")}>{section.eyebrow}</p>
+            <p className={cn("eyebrow animate-rise mb-5 !normal-case text-white/85 md:mb-6", centered && "justify-center")}><EyebrowText text={section.eyebrow} /></p>
           ) : null}
           <h1 className={cn("animate-rise text-white [animation-delay:80ms]", compact ? "display-1" : "display-hero")}>
             {section.title}
@@ -107,7 +122,7 @@ export function HeroSection({ section, context }: { section: HeroSectionConfig; 
           {section.subtitle ? (
             <p
               className={cn(
-                "animate-rise mt-5 max-w-[36rem] text-pretty text-[15px] leading-[1.75] text-white/80 [animation-delay:160ms] md:text-[17px]",
+                "animate-rise mt-6 max-w-[36rem] text-pretty text-[15px] leading-[1.75] text-white/80 [animation-delay:160ms] md:mt-7 md:text-[17px]",
                 centered && "mx-auto",
               )}
             >
@@ -118,7 +133,7 @@ export function HeroSection({ section, context }: { section: HeroSectionConfig; 
           {section.primaryCta || secondary ? (
             <div
               className={cn(
-                "animate-rise mt-7 flex flex-wrap items-center gap-x-6 gap-y-4 sm:gap-x-8 [animation-delay:240ms] md:mt-8",
+                "animate-rise mt-8 flex flex-wrap items-center gap-x-6 gap-y-4 sm:gap-x-8 [animation-delay:240ms] md:mt-10",
                 centered && "justify-center",
               )}
             >
@@ -205,16 +220,16 @@ function SplitHeroSection({ section }: { section: HeroSectionConfig }) {
       >
         <div className={cn("max-w-xl", !cutout && "mx-auto text-center")}>
           {section.eyebrow ? (
-            <p className={cn("eyebrow animate-rise mb-4 !normal-case", !cutout && "justify-center")}>{section.eyebrow}</p>
+            <p className={cn("eyebrow animate-rise mb-5 !normal-case md:mb-6", !cutout && "justify-center")}><EyebrowText text={section.eyebrow} /></p>
           ) : null}
           <h1 className="display-hero animate-rise [animation-delay:80ms]">{section.title}</h1>
           {section.subtitle ? (
-            <p className="animate-rise mt-5 max-w-[34rem] text-pretty text-[15px] leading-[1.75] text-[var(--color-muted-ink)] [animation-delay:160ms] md:text-[17px]">
+            <p className="animate-rise mt-6 max-w-[34rem] text-pretty text-[15px] leading-[1.75] text-[var(--color-muted-ink)] [animation-delay:160ms] md:mt-7 md:text-[17px]">
               {section.subtitle}
             </p>
           ) : null}
           {section.primaryCta || section.secondaryCta ? (
-            <div className={cn("animate-rise mt-8 flex flex-wrap items-center gap-4 [animation-delay:240ms]", !cutout && "justify-center")}>
+            <div className={cn("animate-rise mt-8 flex flex-wrap items-center gap-4 [animation-delay:240ms] md:mt-10", !cutout && "justify-center")}>
               {section.primaryCta ? <CtaLink cta={{ ...section.primaryCta, style: "secondary" }} size="lg" /> : null}
               {section.secondaryCta ? <CtaLink cta={{ ...section.secondaryCta, style: "outline" }} size="lg" /> : null}
             </div>
